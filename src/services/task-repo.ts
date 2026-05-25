@@ -1,6 +1,9 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 // @ts-expect-error better-sqlite3 typings are not installed in this repo baseline.
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
 import type { ArchiveTask, TaskStatus } from "../types.js";
+import { runMigrations } from "../db/migrations.js";
 
 type ArchiveTaskUpdate = {
   id: string;
@@ -38,6 +41,13 @@ type ArchiveTaskRow = {
   updated_at: string;
 };
 
+export type TaskRepo = {
+  create(task: ArchiveTask): void;
+  update(task: ArchiveTaskUpdate): void;
+  findSuccessfulByNormalizedUrl(normalizedUrl: string): ArchiveTask | null;
+  close(): void;
+};
+
 function mapRowToArchiveTask(row: ArchiveTaskRow): ArchiveTask {
   return {
     id: row.id,
@@ -58,7 +68,11 @@ function mapRowToArchiveTask(row: ArchiveTaskRow): ArchiveTask {
   };
 }
 
-export function createTaskRepo(db: Database) {
+export function createTaskRepo(databasePath: string): TaskRepo {
+  mkdirSync(dirname(databasePath), { recursive: true });
+  const db = new Database(databasePath);
+  runMigrations(db);
+
   const insertTask = db.prepare(`
     INSERT INTO archive_tasks (
       id,
@@ -174,6 +188,10 @@ export function createTaskRepo(db: Database) {
         | undefined;
 
       return row ? mapRowToArchiveTask(row) : null;
+    },
+
+    close(): void {
+      db.close();
     }
   };
 }
