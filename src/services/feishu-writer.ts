@@ -33,21 +33,55 @@ type CreateDocumentResponse = {
 };
 
 type CreateChildrenResponse = Record<string, unknown>;
+const BODY_TEXT_SELECTOR = "p, blockquote, li, h1, h2, h3, h4, h5, h6, figcaption, pre";
+const MAX_BLOCK_TEXT_LENGTH = 450;
+
+function normalizeBlockText(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function splitIntoBlockSizedChunks(text: string): string[] {
+  const normalized = normalizeBlockText(text);
+
+  if (!normalized) {
+    return [];
+  }
+
+  const chunks: string[] = [];
+  let remaining = normalized;
+
+  while (remaining.length > MAX_BLOCK_TEXT_LENGTH) {
+    let splitIndex = remaining.lastIndexOf(" ", MAX_BLOCK_TEXT_LENGTH);
+
+    if (splitIndex < MAX_BLOCK_TEXT_LENGTH * 0.6) {
+      splitIndex = MAX_BLOCK_TEXT_LENGTH;
+    }
+
+    chunks.push(remaining.slice(0, splitIndex).trim());
+    remaining = remaining.slice(splitIndex).trim();
+  }
+
+  if (remaining) {
+    chunks.push(remaining);
+  }
+
+  return chunks;
+}
 
 function extractBodyLines(contentHtml: string): string[] {
   const $ = load(contentHtml);
-  const bodyLines = $("p, section, blockquote, li, h1, h2, h3, h4, h5, h6")
+  const bodyLines = $(BODY_TEXT_SELECTOR)
     .toArray()
     .flatMap((node) => {
-      const text = $(node).text().trim();
+      const text = normalizeBlockText($(node).text());
       return text ? [text] : [];
     });
 
   if (bodyLines.length > 0) {
-    return bodyLines;
+    return bodyLines.filter((line, index) => line !== bodyLines[index - 1]);
   }
 
-  const fallbackText = $.root().text().trim();
+  const fallbackText = normalizeBlockText($.root().text());
   return fallbackText ? [fallbackText] : [];
 }
 
@@ -61,19 +95,21 @@ function toParagraphBlocks(article: ParsedArticle): Array<Record<string, unknown
   ];
   const bodyLines = extractBodyLines(article.contentHtml);
 
-  return [...metadataLines, ...bodyLines].map((line) => ({
-    block_type: 2,
-    text: {
-      elements: [
-        {
-          text_run: {
-            content: line
+  return [...metadataLines, ...bodyLines].flatMap((line) =>
+    splitIntoBlockSizedChunks(line).map((chunk) => ({
+      block_type: 2,
+      text: {
+        elements: [
+          {
+            text_run: {
+              content: chunk
+            }
           }
-        }
-      ],
-      style: {}
-    }
-  }));
+        ],
+        style: {}
+      }
+    }))
+  );
 }
 
 function fallbackDocUrl(documentId: string): string {

@@ -25,4 +25,20 @@ describe("renderDocumentMarkdown", () => {
 
     vi.useRealTimers();
   });
+
+  it("keeps rendered markdown body unchanged for nested article html", () => {
+    const output = renderDocumentMarkdown({
+      title: "Nested Article",
+      accountName: "Account B",
+      author: "Author B",
+      publishTime: "2026-05-25",
+      contentHtml:
+        "<section><p>First paragraph</p><p>Second paragraph</p></section>",
+      sourceUrl: "https://mp.weixin.qq.com/s/nested"
+    });
+
+    expect(output).toContain(
+      "<section><p>First paragraph</p><p>Second paragraph</p></section>"
+    );
+  });
 });
