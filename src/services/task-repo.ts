@@ -1,15 +1,20 @@
 import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 // @ts-expect-error better-sqlite3 typings are not installed in this repo baseline.
 import Database from "better-sqlite3";
 import type { ArchiveTask, TaskStatus } from "../types.js";
 import { runMigrations } from "../db/migrations.js";
 
+type CreateArchiveTaskInput = {
+  sourceUrl: string;
+  normalizedUrl: string;
+  requestedBy: string;
+};
+
 type ArchiveTaskUpdate = {
   id: string;
-  sourceUrl?: string;
-  normalizedUrl?: string;
-  status?: TaskStatus;
+  status: TaskStatus;
   title?: string | null;
   accountName?: string | null;
   author?: string | null;
@@ -18,9 +23,6 @@ type ArchiveTaskUpdate = {
   feishuDocUrl?: string | null;
   errorCode?: string | null;
   errorMessage?: string | null;
-  requestedBy?: string;
-  requestedAt?: string;
-  updatedAt?: string;
 };
 
 type ArchiveTaskRow = {
@@ -42,7 +44,7 @@ type ArchiveTaskRow = {
 };
 
 export type TaskRepo = {
-  create(task: ArchiveTask): void;
+  create(task: CreateArchiveTaskInput): ArchiveTask;
   update(task: ArchiveTaskUpdate): void;
   findSuccessfulByNormalizedUrl(normalizedUrl: string): ArchiveTask | null;
   close(): void;
@@ -66,6 +68,10 @@ function mapRowToArchiveTask(row: ArchiveTaskRow): ArchiveTask {
     requestedAt: row.requested_at,
     updatedAt: row.updated_at
   };
+}
+
+function nowIsoString(): string {
+  return new Date().toISOString();
 }
 
 export function createTaskRepo(databasePath: string): TaskRepo {
@@ -133,25 +139,42 @@ export function createTaskRepo(databasePath: string): TaskRepo {
   `);
 
   return {
-    create(task: ArchiveTask): void {
-      insertTask.run(task);
+    create(task: CreateArchiveTaskInput): ArchiveTask {
+      const timestamp = nowIsoString();
+      const createdTask: ArchiveTask = {
+        id: randomUUID(),
+        sourceUrl: task.sourceUrl,
+        normalizedUrl: task.normalizedUrl,
+        status: "received",
+        title: null,
+        accountName: null,
+        author: null,
+        publishTime: null,
+        feishuDocId: null,
+        feishuDocUrl: null,
+        errorCode: null,
+        errorMessage: null,
+        requestedBy: task.requestedBy,
+        requestedAt: timestamp,
+        updatedAt: timestamp
+      };
+
+      insertTask.run(createdTask);
+
+      return createdTask;
     },
 
     update(task: ArchiveTaskUpdate): void {
-      const entries = Object.entries(task).filter(
+      const updatePayload = {
+        ...task,
+        updatedAt: nowIsoString()
+      };
+      const entries = Object.entries(updatePayload).filter(
         ([key, value]) => key !== "id" && value !== undefined
       );
 
-      if (entries.length === 0) {
-        return;
-      }
-
       const assignments = entries.map(([key]) => {
         switch (key) {
-          case "sourceUrl":
-            return "source_url = @sourceUrl";
-          case "normalizedUrl":
-            return "normalized_url = @normalizedUrl";
           case "accountName":
             return "account_name = @accountName";
           case "publishTime":
@@ -164,10 +187,6 @@ export function createTaskRepo(databasePath: string): TaskRepo {
             return "error_code = @errorCode";
           case "errorMessage":
             return "error_message = @errorMessage";
-          case "requestedBy":
-            return "requested_by = @requestedBy";
-          case "requestedAt":
-            return "requested_at = @requestedAt";
           case "updatedAt":
             return "updated_at = @updatedAt";
           default:
@@ -179,7 +198,7 @@ export function createTaskRepo(databasePath: string): TaskRepo {
         UPDATE archive_tasks
         SET ${assignments.join(", ")}
         WHERE id = @id
-      `).run(task);
+      `).run(updatePayload);
     },
 
     findSuccessfulByNormalizedUrl(normalizedUrl: string): ArchiveTask | null {
