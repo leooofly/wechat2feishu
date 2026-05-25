@@ -23,7 +23,7 @@ function shouldLog(level: LogLevel, minLevel: LogLevel): boolean {
   return LOG_LEVEL_PRIORITY[level] >= LOG_LEVEL_PRIORITY[minLevel];
 }
 
-function toSerializableValue(value: unknown, seen: WeakSet<object>): unknown {
+function toSerializableValue(value: unknown, ancestors: WeakSet<object>): unknown {
   if (typeof value === "bigint") {
     return value.toString();
   }
@@ -48,12 +48,25 @@ function toSerializableValue(value: unknown, seen: WeakSet<object>): unknown {
     return value;
   }
 
-  if (seen.has(value)) {
+  if (ancestors.has(value)) {
     return "[Circular]";
   }
 
-  seen.add(value);
-  return value;
+  ancestors.add(value);
+
+  if (Array.isArray(value)) {
+    const normalized = value.map((item) => toSerializableValue(item, ancestors));
+    ancestors.delete(value);
+    return normalized;
+  }
+
+  const normalizedEntries = Object.entries(value).map(([key, nestedValue]) => [
+    key,
+    toSerializableValue(nestedValue, ancestors)
+  ]);
+
+  ancestors.delete(value);
+  return Object.fromEntries(normalizedEntries);
 }
 
 function sanitizeMeta(meta?: LogMeta): LogMeta {
@@ -67,15 +80,17 @@ function sanitizeMeta(meta?: LogMeta): LogMeta {
 
 function serializeLogEntry(level: LogLevel, message: string, meta?: LogMeta): string {
   const safeMeta = sanitizeMeta(meta);
-  const seen = new WeakSet<object>();
+  const ancestors = new WeakSet<object>();
 
   return JSON.stringify(
-    {
-      ...safeMeta,
-      level,
-      message
-    },
-    (_key, value) => toSerializableValue(value, seen)
+    toSerializableValue(
+      {
+        ...safeMeta,
+        level,
+        message
+      },
+      ancestors
+    )
   );
 }
 

@@ -59,6 +59,26 @@ describe("createLogger", () => {
     expect(infoSpy).toHaveBeenCalledOnce();
   });
 
+  it("preserves repeated shared references in acyclic metadata", () => {
+    const infoSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const shared = { value: "same-object" };
+    const logger = createLogger();
+
+    logger.info("shared", {
+      first: shared,
+      second: shared
+    });
+
+    const [payload] = infoSpy.mock.calls[0] ?? [];
+
+    expect(JSON.parse(String(payload))).toEqual({
+      first: { value: "same-object" },
+      second: { value: "same-object" },
+      level: "info",
+      message: "shared"
+    });
+  });
+
   it("suppresses messages below the configured log level", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
