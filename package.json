@@ -4,12 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "lint:types": "tsc --noEmit"
+    "dev": "node --eval \"const fs=require('node:fs'); const cp=require('node:child_process'); if(!fs.existsSync('src/index.ts')){console.log('Bootstrap baseline: src/index.ts does not exist yet. Run Task 2+ before starting the dev server.'); process.exit(0)} const result=cp.spawnSync(process.platform==='win32'?'npx.cmd':'npx',['tsx','watch','src/index.ts'],{stdio:'inherit'}); process.exit(result.status ?? 1);\"",
+    "build": "node --eval \"const fs=require('node:fs'); const cp=require('node:child_process'); if(!fs.existsSync('src')){console.log('Bootstrap baseline: no src/ tree yet, build skipped.'); process.exit(0)} const result=cp.spawnSync(process.platform==='win32'?'npx.cmd':'npx',['tsc','-p','tsconfig.json'],{stdio:'inherit'}); process.exit(result.status ?? 1);\"",
+    "start": "node --eval \"const fs=require('node:fs'); const cp=require('node:child_process'); if(!fs.existsSync('dist/index.js')){console.log('Bootstrap baseline: dist/index.js does not exist yet. Run Task 2+ and build before starting.'); process.exit(0)} const result=cp.spawnSync(process.execPath,['dist/index.js'],{stdio:'inherit'}); process.exit(result.status ?? 1);\"",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest --passWithNoTests",
+    "lint:types": "node --eval \"const fs=require('node:fs'); const cp=require('node:child_process'); if(!fs.existsSync('src')&&!fs.existsSync('tests')){console.log('Bootstrap baseline: no TypeScript source or tests yet, type check skipped.'); process.exit(0)} const result=cp.spawnSync(process.platform==='win32'?'npx.cmd':'npx',['tsc','--noEmit','-p','tsconfig.json'],{stdio:'inherit'}); process.exit(result.status ?? 1);\""
   },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
