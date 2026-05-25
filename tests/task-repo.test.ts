@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 // @ts-expect-error better-sqlite3 typings are not installed in this repo baseline.
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTaskRepo } from "../src/services/task-repo.js";
+import { createTaskRepo, type TaskRepo } from "../src/services/task-repo.js";
 import type { ArchiveTask } from "../src/types.js";
 
 function createTempDatabasePath(): { tempRoot: string; databasePath: string } {
@@ -14,6 +14,30 @@ function createTempDatabasePath(): { tempRoot: string; databasePath: string } {
     tempRoot,
     databasePath: join(tempRoot, "nested", "archive", "tasks.db")
   };
+}
+
+const cleanupTasks: Array<() => void> = [];
+
+function registerCleanupTask(cleanup: () => void): void {
+  cleanupTasks.unshift(cleanup);
+}
+
+function createManagedTaskRepo(): {
+  tempRoot: string;
+  databasePath: string;
+  repo: TaskRepo;
+} {
+  const { tempRoot, databasePath } = createTempDatabasePath();
+  const repo = createTaskRepo(databasePath);
+
+  registerCleanupTask(() => {
+    rmSync(tempRoot, { recursive: true, force: true });
+  });
+  registerCleanupTask(() => {
+    repo.close();
+  });
+
+  return { tempRoot, databasePath, repo };
 }
 
 function readTaskRow(
@@ -75,14 +99,24 @@ function expectStoredTask(
 
 describe("task repo", () => {
   afterEach(() => {
-    vi.useRealTimers();
+    try {
+      for (const cleanupTask of cleanupTasks) {
+        try {
+          cleanupTask();
+        } catch {
+          // Cleanup should not mask the test failure that triggered it.
+        }
+      }
+    } finally {
+      cleanupTasks.length = 0;
+      vi.useRealTimers();
+    }
   });
 
   it("bootstraps the database from a path, creates parent directories, and inserts a received task", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-25T09:00:00.000Z"));
-    const { tempRoot, databasePath } = createTempDatabasePath();
-    const repo = createTaskRepo(databasePath);
+    const { databasePath, repo } = createManagedTaskRepo();
 
     const created = repo.create({
       sourceUrl: "https://mp.weixin.qq.com/s/example?foo=1",
@@ -109,15 +143,12 @@ describe("task repo", () => {
       updated_at: "2026-05-25T09:00:00.000Z"
     });
 
-    repo.close();
-    rmSync(tempRoot, { recursive: true, force: true });
   });
 
   it("updates task progression fields and manages updatedAt internally", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-25T09:00:00.000Z"));
-    const { tempRoot, databasePath } = createTempDatabasePath();
-    const repo = createTaskRepo(databasePath);
+    const { databasePath, repo } = createManagedTaskRepo();
     const created = repo.create({
       sourceUrl: "https://mp.weixin.qq.com/s/example?foo=1",
       normalizedUrl: "https://mp.weixin.qq.com/s/example",
@@ -150,14 +181,11 @@ describe("task repo", () => {
       updated_at: "2026-05-25T10:00:00.000Z"
     });
 
-    repo.close();
-    rmSync(tempRoot, { recursive: true, force: true });
   });
 
   it("returns the latest successful task for a normalized URL", () => {
     vi.useFakeTimers();
-    const { tempRoot, databasePath } = createTempDatabasePath();
-    const repo = createTaskRepo(databasePath);
+    const { repo } = createManagedTaskRepo();
 
     vi.setSystemTime(new Date("2026-05-25T11:00:00.000Z"));
     const olderSuccess = repo.create({
@@ -212,14 +240,11 @@ describe("task repo", () => {
       updatedAt: "2026-05-25T13:00:00.000Z"
     });
 
-    repo.close();
-    rmSync(tempRoot, { recursive: true, force: true });
   });
 
   it("returns null when no successful task exists for a normalized URL", () => {
     vi.useFakeTimers();
-    const { tempRoot, databasePath } = createTempDatabasePath();
-    const repo = createTaskRepo(databasePath);
+    const { repo } = createManagedTaskRepo();
 
     vi.setSystemTime(new Date("2026-05-25T09:00:00.000Z"));
     repo.create({
@@ -247,7 +272,62 @@ describe("task repo", () => {
       )
     ).toBeNull();
 
-    repo.close();
-    rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  it("throws when updating a task id that does not exist", () => {
+    vi.useFakeTimers();
+    const { repo } = createManagedTaskRepo();
+
+    expect(() =>
+      repo.update({
+        id: "missing-task-id",
+        status: "writing"
+      })
+    ).toThrowError(/missing-task-id/);
+  });
+
+  it("rejects invalid statuses at the SQLite boundary", () => {
+    vi.useFakeTimers();
+    const { databasePath } = createManagedTaskRepo();
+    const db = new Database(databasePath);
+    registerCleanupTask(() => {
+      db.close();
+    });
+    expect(() =>
+      db.prepare(
+        `INSERT INTO archive_tasks (
+          id,
+          source_url,
+          normalized_url,
+          status,
+          requested_by,
+          requested_at,
+          updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        "bad-status-task",
+        "https://mp.weixin.qq.com/s/example?bad=1",
+        "https://mp.weixin.qq.com/s/example",
+        "bogus_status",
+        "ou_test_user",
+        "2026-05-25T09:00:00.000Z",
+        "2026-05-25T09:00:00.000Z"
+      )
+    ).toThrow();
+  });
+
+  it("closes the database if migration initialization fails", () => {
+    const { tempRoot, databasePath } = createTempDatabasePath();
+    registerCleanupTask(() => {
+      rmSync(tempRoot, { recursive: true, force: true });
+    });
+
+    mkdirSync(join(tempRoot, "nested", "archive"), { recursive: true });
+    const db = new Database(databasePath);
+    db.exec("CREATE TABLE archive_tasks (id TEXT PRIMARY KEY);");
+    db.close();
+
+    expect(() => createTaskRepo(databasePath)).toThrow();
+    expect(() => rmSync(tempRoot, { recursive: true })).not.toThrow();
   });
 });

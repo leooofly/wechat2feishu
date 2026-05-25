@@ -6,6 +6,15 @@ import Database from "better-sqlite3";
 import type { ArchiveTask, TaskStatus } from "../types.js";
 import { runMigrations } from "../db/migrations.js";
 
+const TASK_STATUSES = [
+  "received",
+  "fetching",
+  "writing",
+  "success",
+  "failed_retryable",
+  "failed_final"
+] as const satisfies readonly TaskStatus[];
+
 type CreateArchiveTaskInput = {
   sourceUrl: string;
   normalizedUrl: string;
@@ -29,7 +38,7 @@ type ArchiveTaskRow = {
   id: string;
   source_url: string;
   normalized_url: string;
-  status: TaskStatus;
+  status: string;
   title: string | null;
   account_name: string | null;
   author: string | null;
@@ -50,12 +59,20 @@ export type TaskRepo = {
   close(): void;
 };
 
+function assertTaskStatus(value: string): TaskStatus {
+  if (TASK_STATUSES.includes(value as TaskStatus)) {
+    return value as TaskStatus;
+  }
+
+  throw new Error(`Invalid task status in database: ${value}`);
+}
+
 function mapRowToArchiveTask(row: ArchiveTaskRow): ArchiveTask {
   return {
     id: row.id,
     sourceUrl: row.source_url,
     normalizedUrl: row.normalized_url,
-    status: row.status,
+    status: assertTaskStatus(row.status),
     title: row.title,
     accountName: row.account_name,
     author: row.author,
@@ -77,7 +94,12 @@ function nowIsoString(): string {
 export function createTaskRepo(databasePath: string): TaskRepo {
   mkdirSync(dirname(databasePath), { recursive: true });
   const db = new Database(databasePath);
-  runMigrations(db);
+  try {
+    runMigrations(db);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 
   const insertTask = db.prepare(`
     INSERT INTO archive_tasks (
@@ -165,6 +187,7 @@ export function createTaskRepo(databasePath: string): TaskRepo {
     },
 
     update(task: ArchiveTaskUpdate): void {
+      assertTaskStatus(task.status);
       const updatePayload = {
         ...task,
         updatedAt: nowIsoString()
@@ -194,11 +217,15 @@ export function createTaskRepo(databasePath: string): TaskRepo {
         }
       });
 
-      db.prepare(`
+      const result = db.prepare(`
         UPDATE archive_tasks
         SET ${assignments.join(", ")}
         WHERE id = @id
       `).run(updatePayload);
+
+      if (result.changes === 0) {
+        throw new Error(`Archive task not found for update: ${task.id}`);
+      }
     },
 
     findSuccessfulByNormalizedUrl(normalizedUrl: string): ArchiveTask | null {
