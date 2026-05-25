@@ -18,12 +18,12 @@ describe("parseWechatArticleHtml", () => {
     );
 
     expect(article).toEqual({
-      title: "测试文章标题",
-      accountName: "测试公众号",
+      title: "Test article title",
+      accountName: "Test account",
       author: null,
       publishTime: "2026-05-25",
       contentHtml:
-        "<p>第一段内容</p>\n      <p>第二段内容</p>\n      <p><span>保留</span> <span>内联空格</span></p>",
+        "\n      <p>First paragraph</p>\n      <p>Second paragraph</p>\n      <p><span>Keep</span> <span>inline spacing</span></p>\n    ",
       sourceUrl: "https://mp.weixin.qq.com/s/abc123"
     });
   });
@@ -43,6 +43,36 @@ describe("parseWechatArticleHtml", () => {
     expect(article.contentHtml).toContain("<span>Hello</span> <span>world</span>");
   });
 
+  it("preserves boundary whitespace in the extracted fragment", () => {
+    const article = parseWechatArticleHtml(
+      [
+        "<html>",
+        '  <body><h1 id="activity-name">Boundary test</h1>',
+        '    <div id="js_content">  <p>Alpha</p>\n<p>Beta</p>  </div>',
+        "  </body>",
+        "</html>"
+      ].join("\n"),
+      "https://mp.weixin.qq.com/s/boundary"
+    );
+
+    expect(article.contentHtml).toBe("  <p>Alpha</p>\n<p>Beta</p>  ");
+  });
+
+  it("accepts media-heavy content when text is absent", () => {
+    const article = parseWechatArticleHtml(
+      [
+        "<html>",
+        '  <body><h1 id="activity-name">Media article</h1>',
+        '    <div id="js_content"><p><img src="hero.jpg" alt="" /></p></div>',
+        "  </body>",
+        "</html>"
+      ].join("\n"),
+      "https://mp.weixin.qq.com/s/media"
+    );
+
+    expect(article.contentHtml).toContain('<img src="hero.jpg" alt=""');
+  });
+
   it("throws when required article fields cannot be extracted", () => {
     expect(() =>
       parseWechatArticleHtml(
@@ -54,9 +84,13 @@ describe("parseWechatArticleHtml", () => {
 });
 
 describe("waitForWechatArticleDom", () => {
-  it("waits for article content text instead of relying on network idle", async () => {
+  it("waits for article content text or meaningful child content", async () => {
     const waitForSelector = vi.fn(async () => undefined);
-    const waitForFunction = vi.fn(async () => undefined);
+    let readinessCheck: (() => boolean) | undefined;
+    const waitForFunction = vi.fn(async (pageFunction: () => boolean) => {
+      readinessCheck = pageFunction;
+      return undefined;
+    });
 
     await waitForWechatArticleDom({
       waitForSelector,
@@ -70,5 +104,34 @@ describe("waitForWechatArticleDom", () => {
       expect.any(Function),
       { timeout: 15_000 }
     );
+
+    expect(readinessCheck).toBeTypeOf("function");
+
+    const originalDocument = globalThis.document;
+
+    try {
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: {
+          querySelector(selector: string) {
+            if (selector === "#js_content") {
+              return {
+                textContent: "",
+                children: [{ tagName: "IMG", children: [] }]
+              };
+            }
+
+            return null;
+          }
+        }
+      });
+
+      expect(readinessCheck?.()).toBe(true);
+    } finally {
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: originalDocument
+      });
+    }
   });
 });
