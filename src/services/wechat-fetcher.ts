@@ -12,6 +12,7 @@ const BROWSER_ARGS = [
 
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
+const ARTICLE_DOM_TIMEOUT_MS = 15_000;
 
 function readText(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
@@ -19,14 +20,36 @@ function readText(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-function normalizeHtmlFragment(value: string | null | undefined): string | null {
+function readHtmlFragment(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
 
-  if (!trimmed) {
-    return null;
-  }
+  return trimmed ? trimmed : null;
+}
 
-  return trimmed.replace(/>\s+</g, "><");
+type WaitForWechatArticleDomPage = {
+  waitForSelector: (
+    selector: string,
+    options: { timeout: number }
+  ) => Promise<unknown>;
+  waitForFunction: (
+    pageFunction: () => boolean,
+    options: { timeout: number }
+  ) => Promise<unknown>;
+};
+
+export async function waitForWechatArticleDom(
+  page: WaitForWechatArticleDomPage
+): Promise<void> {
+  await page.waitForSelector("#js_content", {
+    timeout: ARTICLE_DOM_TIMEOUT_MS
+  });
+  await page.waitForFunction(
+    () => {
+      const content = document.querySelector("#js_content");
+      return Boolean(content?.textContent?.trim());
+    },
+    { timeout: ARTICLE_DOM_TIMEOUT_MS }
+  );
 }
 
 export function parseWechatArticleHtml(
@@ -41,7 +64,7 @@ export function parseWechatArticleHtml(
   const publishTime =
     readText($("#publish_time").text()) ??
     readText($('meta[property="article:published_time"]').attr("content"));
-  const contentHtml = normalizeHtmlFragment($("#js_content").html());
+  const contentHtml = readHtmlFragment($("#js_content").html());
 
   if (!title || !contentHtml) {
     throw new Error("Unable to extract article content");
@@ -75,12 +98,10 @@ export async function fetchWechatArticle(
       "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"
     });
     await page.goto(sourceUrl, {
-      waitUntil: "networkidle2",
+      waitUntil: "domcontentloaded",
       timeout: 30_000
     });
-    await page.waitForSelector("#js_content", {
-      timeout: 15_000
-    });
+    await waitForWechatArticleDom(page);
 
     return parseWechatArticleHtml(await page.content(), sourceUrl);
   } finally {
