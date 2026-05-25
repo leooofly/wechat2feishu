@@ -15,7 +15,7 @@ const configSchema = z.object({
   FEISHU_APP_ID: z.string().min(1),
   FEISHU_APP_SECRET: z.string().min(1),
   FEISHU_BOT_VERIFICATION_TOKEN: z.string().min(1),
-  FEISHU_BOT_ENCRYPT_KEY: z.string().min(1),
+  FEISHU_BOT_ENCRYPT_KEY: z.string().default(""),
   FEISHU_REPLY_BASE_URL: z.string().url(),
   FEISHU_DOC_FOLDER_TOKEN: z.string().min(1)
 });

@@ -25,9 +25,7 @@ describe("task service", () => {
 
     expect(result.status).toBe("success");
     expect(result.docUrl).toBe("https://feishu.cn/doc/123");
-    expect(reply).toHaveBeenCalledWith(
-      "已存在归档文档: https://feishu.cn/doc/123"
-    );
+    expect(reply).toHaveBeenCalledWith("Already archived: https://feishu.cn/doc/123");
   });
 
   it("runs the fetch-write-success flow for a new task", async () => {
@@ -37,11 +35,11 @@ describe("task service", () => {
       update: vi.fn()
     };
     const fetchArticle = vi.fn(async () => ({
-      title: "文章标题",
-      accountName: "公众号A",
-      author: "作者A",
+      title: "Article Title",
+      accountName: "Account A",
+      author: "Author A",
       publishTime: "2026-05-25",
-      contentHtml: "<p>正文</p>",
+      contentHtml: "<p>Body</p>",
       sourceUrl: "https://mp.weixin.qq.com/s/abc123"
     }));
     const writeDoc = vi.fn(async () => ({
@@ -77,9 +75,9 @@ describe("task service", () => {
     expect(repo.update).toHaveBeenNthCalledWith(2, {
       id: "task-1",
       status: "writing",
-      title: "文章标题",
-      accountName: "公众号A",
-      author: "作者A",
+      title: "Article Title",
+      accountName: "Account A",
+      author: "Author A",
       publishTime: "2026-05-25"
     });
     expect(repo.update).toHaveBeenNthCalledWith(3, {
@@ -88,7 +86,9 @@ describe("task service", () => {
       feishuDocId: "doc-1",
       feishuDocUrl: "https://feishu.cn/docx/doc-1"
     });
-    expect(reply).toHaveBeenCalledWith("归档完成: https://feishu.cn/docx/doc-1");
+    expect(reply).toHaveBeenCalledWith(
+      "Archive complete: https://feishu.cn/docx/doc-1"
+    );
   });
 
   it("marks failures as retryable and replies with the error", async () => {
@@ -126,6 +126,6 @@ describe("task service", () => {
       errorCode: "archive_failed",
       errorMessage: "fetch exploded"
     });
-    expect(reply).toHaveBeenCalledWith("归档失败: fetch exploded");
+    expect(reply).toHaveBeenCalledWith("Archive failed: fetch exploded");
   });
 });

@@ -1,4 +1,4 @@
-import type { ParsedArticle } from "../types.js";
+import type { ParsedArticle, TaskStatus } from "../types.js";
 
 type ExistingTaskRepo = {
   create: (input: {
@@ -8,7 +8,7 @@ type ExistingTaskRepo = {
   }) => { id: string };
   update: (input: {
     id: string;
-    status: string;
+    status: TaskStatus;
     title?: string | null;
     accountName?: string | null;
     author?: string | null;
@@ -40,7 +40,7 @@ export function createTaskService(
       const existing = repo.findSuccessfulByNormalizedUrl(normalizedUrl);
 
       if (existing?.feishuDocUrl) {
-        await reply(`已存在归档文档: ${existing.feishuDocUrl}`);
+        await reply(`Already archived: ${existing.feishuDocUrl}`);
         return { status: "success" as const, docUrl: existing.feishuDocUrl };
       }
 
@@ -76,7 +76,7 @@ export function createTaskService(
           feishuDocUrl: doc.docUrl
         });
 
-        await reply(`归档完成: ${doc.docUrl}`);
+        await reply(`Archive complete: ${doc.docUrl}`);
         return { status: "success" as const, docUrl: doc.docUrl };
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown error";
@@ -88,7 +88,7 @@ export function createTaskService(
           errorMessage: message
         });
 
-        await reply(`归档失败: ${message}`);
+        await reply(`Archive failed: ${message}`);
         return { status: "failed_retryable" as const, error: message };
       }
     }
