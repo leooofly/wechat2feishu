@@ -17,6 +17,46 @@ function extractMessageText(content: string): string {
   }
 }
 
+type IncomingFeishuMessage = {
+  content: string;
+  chatId: string;
+  requestedBy: string;
+};
+
+type IncomingFeishuHandlers = {
+  archiveLink: (
+    normalizedUrl: string,
+    requestedBy: string
+  ) => Promise<
+    | { status: "success"; docUrl: string }
+    | { status: "failed_retryable"; error: string }
+  >;
+  reply: (text: string, chatId: string) => Promise<void>;
+};
+
+export async function handleIncomingFeishuMessage(
+  message: IncomingFeishuMessage,
+  handlers: IncomingFeishuHandlers
+): Promise<void> {
+  const messageText = extractMessageText(message.content);
+  const url = extractWechatArticleUrl(messageText);
+
+  if (!url) {
+    return;
+  }
+
+  await handlers.reply("Received. Archiving to Feishu wiki now...", message.chatId);
+
+  const result = await handlers.archiveLink(url, message.requestedBy);
+
+  if (result.status === "success") {
+    await handlers.reply(`Archive complete: ${result.docUrl}`, message.chatId);
+    return;
+  }
+
+  await handlers.reply(`Archive failed: ${result.error}`, message.chatId);
+}
+
 export async function startServer() {
   const config = loadConfig();
   const app = buildServer();
@@ -53,43 +93,26 @@ export async function startServer() {
       : {}
   ).register({
     "im.message.receive_v1": async (data) => {
-      const messageText = extractMessageText(data.message.content);
-      const url = extractWechatArticleUrl(messageText);
-
-      if (!url) {
-        return;
-      }
-
-      const requestedBy = data.sender.sender_id?.open_id ?? "unknown";
-      const chatId = data.message.chat_id;
-
-      void service
-        .archiveLink(url, requestedBy)
-        .then(async (result) => {
-          if (result.status === "success") {
-            await replyToFeishuMessage(
-              `Archive complete: ${result.docUrl}`,
-              chatId,
-              replyConfig
-            );
-            return;
-          }
-
-          await replyToFeishuMessage(
-            `Archive failed: ${result.error}`,
-            chatId,
-            replyConfig
-          );
-        })
-        .catch(async (error) => {
-          const message =
-            error instanceof Error ? error.message : "Unknown error";
-          await replyToFeishuMessage(
-            `Archive failed: ${message}`,
-            chatId,
-            replyConfig
-          );
-        });
+      void handleIncomingFeishuMessage(
+        {
+          content: data.message.content,
+          chatId: data.message.chat_id,
+          requestedBy: data.sender.sender_id?.open_id ?? "unknown"
+        },
+        {
+          archiveLink: service.archiveLink,
+          reply: (text, chatId) =>
+            replyToFeishuMessage(text, chatId, replyConfig)
+        }
+      ).catch(async (error) => {
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        await replyToFeishuMessage(
+          `Archive failed: ${message}`,
+          data.message.chat_id,
+          replyConfig
+        );
+      });
     }
   });
 
