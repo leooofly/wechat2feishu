@@ -35,6 +35,7 @@ type CreateDocumentResponse = {
 type CreateChildrenResponse = Record<string, unknown>;
 const BODY_TEXT_SELECTOR = "p, blockquote, li, h1, h2, h3, h4, h5, h6, figcaption, pre";
 const MAX_BLOCK_TEXT_LENGTH = 450;
+const DOCX_CHILDREN_BATCH_SIZE = 20;
 
 function normalizeBlockText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -138,17 +139,19 @@ export async function createFeishuDoc(
   const documentId = createData.document.document_id;
   const blocks = toParagraphBlocks(article);
 
-  await feishuApiRequest<CreateChildrenResponse>(
-    config,
-    `/open-apis/docx/v1/documents/${documentId}/blocks/${documentId}/children`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        index: 0,
-        children: blocks
-      })
-    }
-  );
+  for (let index = 0; index < blocks.length; index += DOCX_CHILDREN_BATCH_SIZE) {
+    await feishuApiRequest<CreateChildrenResponse>(
+      config,
+      `/open-apis/docx/v1/documents/${documentId}/blocks/${documentId}/children`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          index: -1,
+          children: blocks.slice(index, index + DOCX_CHILDREN_BATCH_SIZE)
+        })
+      }
+    );
+  }
 
   return {
     docId: documentId,
