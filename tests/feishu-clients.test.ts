@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { renderDocumentMarkdown } from "../src/services/feishu-writer.js";
+import {
+  buildDocxContentNodes,
+  renderDocumentMarkdown
+} from "../src/services/feishu-writer.js";
 
 describe("renderDocumentMarkdown", () => {
   it("renders metadata above the article body", () => {
@@ -40,5 +43,33 @@ describe("renderDocumentMarkdown", () => {
     expect(output).toContain(
       "<section><p>First paragraph</p><p>Second paragraph</p></section>"
     );
+  });
+
+  it("extracts text and image nodes in document order", () => {
+    const nodes = buildDocxContentNodes(
+      [
+        "<section>",
+        "  <p>Intro paragraph</p>",
+        '  <figure><img src=\"https://example.com/a.png\" alt=\"Image A\" /></figure>',
+        "  <blockquote>Quoted text</blockquote>",
+        '  <p><img data-src=\"https://example.com/b.jpg\" /></p>',
+        "</section>"
+      ].join("\n")
+    );
+
+    expect(nodes).toEqual([
+      { kind: "text", text: "Intro paragraph" },
+      {
+        kind: "image",
+        src: "https://example.com/a.png",
+        alt: "Image A"
+      },
+      { kind: "text", text: "Quoted text" },
+      {
+        kind: "image",
+        src: "https://example.com/b.jpg",
+        alt: null
+      }
+    ]);
   });
 });
