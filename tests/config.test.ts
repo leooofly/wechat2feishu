@@ -15,13 +15,15 @@ describe("loadConfig", () => {
       FEISHU_BOT_VERIFICATION_TOKEN: "verify-token",
       FEISHU_BOT_ENCRYPT_KEY: "",
       FEISHU_REPLY_BASE_URL: "https://open.feishu.cn",
-      FEISHU_DOC_FOLDER_TOKEN: "folder-token"
+      FEISHU_DOC_FOLDER_TOKEN: "folder-token",
+      FEISHU_WIKI_NODE_TOKEN: "wiki-token"
     });
 
     expect(config.port).toBe(3000);
     expect(config.chromeExecutablePath).toBe("/usr/bin/chromium");
     expect(config.feishu.docFolderToken).toBe("folder-token");
     expect(config.feishu.encryptKey).toBe("");
+    expect(config.feishu.wikiNodeToken).toBe("wiki-token");
   });
 });
 
@@ -94,7 +96,8 @@ describe("createLogger", () => {
       FEISHU_BOT_VERIFICATION_TOKEN: "verify-token",
       FEISHU_BOT_ENCRYPT_KEY: "",
       FEISHU_REPLY_BASE_URL: "https://open.feishu.cn",
-      FEISHU_DOC_FOLDER_TOKEN: "folder-token"
+      FEISHU_DOC_FOLDER_TOKEN: "folder-token",
+      FEISHU_WIKI_NODE_TOKEN: "wiki-token"
     });
     const logger = createLogger({ level: config.logLevel });
 

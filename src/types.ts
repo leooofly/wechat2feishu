@@ -13,6 +13,7 @@ export type AppConfig = {
     encryptKey: string;
     replyBaseUrl: string;
     docFolderToken: string;
+    wikiNodeToken: string;
   };
 };
 

@@ -29,7 +29,8 @@ export async function startServer() {
         appId: config.feishu.appId,
         appSecret: config.feishu.appSecret,
         baseUrl: config.feishu.replyBaseUrl,
-        docFolderToken: config.feishu.docFolderToken
+        docFolderToken: config.feishu.docFolderToken,
+        wikiNodeToken: config.feishu.wikiNodeToken
       }),
     async () => undefined
   );

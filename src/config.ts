@@ -17,7 +17,8 @@ const configSchema = z.object({
   FEISHU_BOT_VERIFICATION_TOKEN: z.string().min(1),
   FEISHU_BOT_ENCRYPT_KEY: z.string().default(""),
   FEISHU_REPLY_BASE_URL: z.string().url(),
-  FEISHU_DOC_FOLDER_TOKEN: z.string().min(1)
+  FEISHU_DOC_FOLDER_TOKEN: z.string().min(1),
+  FEISHU_WIKI_NODE_TOKEN: z.string().min(1)
 });
 
 export type { AppConfig, LogLevel };
@@ -37,7 +38,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       verificationToken: parsed.FEISHU_BOT_VERIFICATION_TOKEN,
       encryptKey: parsed.FEISHU_BOT_ENCRYPT_KEY,
       replyBaseUrl: parsed.FEISHU_REPLY_BASE_URL,
-      docFolderToken: parsed.FEISHU_DOC_FOLDER_TOKEN
+      docFolderToken: parsed.FEISHU_DOC_FOLDER_TOKEN,
+      wikiNodeToken: parsed.FEISHU_WIKI_NODE_TOKEN
     }
   };
 }

@@ -40,6 +40,7 @@ export function renderDocumentMarkdown(article: ParsedArticle): string {
 
 type FeishuWriterConfig = FeishuApiConfig & {
   docFolderToken: string;
+  wikiNodeToken: string;
 };
 
 type CreateDocumentResponse = {
@@ -59,6 +60,30 @@ type CreateChildrenResponse = {
 
 type UploadMediaResponse = {
   file_token: string;
+};
+
+type WikiGetNodeResponse = {
+  node: {
+    space_id: string;
+    node_token: string;
+  };
+};
+
+type MoveDocToWikiResponse = {
+  wiki_token?: string;
+  task_id?: string;
+};
+
+type WikiTaskResponse = {
+  task?: {
+    move_result?: Array<{
+      status?: number;
+      status_msg?: string;
+      node?: {
+        node_token?: string;
+      };
+    }>;
+  };
 };
 
 const BODY_TEXT_SELECTOR =
@@ -336,6 +361,87 @@ function fallbackDocUrl(documentId: string): string {
   return `https://my.feishu.cn/docx/${documentId}`;
 }
 
+async function resolveWikiParent(config: FeishuWriterConfig): Promise<{
+  spaceId: string;
+  nodeToken: string;
+}> {
+  const data = await feishuApiRequest<WikiGetNodeResponse>(
+    config,
+    `/open-apis/wiki/v2/spaces/get_node?token=${encodeURIComponent(config.wikiNodeToken)}`,
+    {
+      method: "GET"
+    }
+  );
+
+  return {
+    spaceId: data.node.space_id,
+    nodeToken: data.node.node_token
+  };
+}
+
+async function waitForWikiMoveResult(
+  config: FeishuWriterConfig,
+  taskId: string
+): Promise<string> {
+  const maxAttempts = 10;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const data = await feishuApiRequest<WikiTaskResponse>(
+      config,
+      `/open-apis/wiki/v2/tasks/${taskId}?task_type=move`,
+      {
+        method: "GET"
+      }
+    );
+
+    const moveResult = data.task?.move_result?.[0];
+    const wikiToken = moveResult?.node?.node_token;
+
+    if (wikiToken) {
+      return wikiToken;
+    }
+
+    if (moveResult?.status === -1) {
+      throw new Error(
+        `Wiki move failed: ${moveResult.status_msg ?? "unknown error"}`
+      );
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+
+  throw new Error("Timed out waiting for wiki move task");
+}
+
+async function moveDocumentToWiki(
+  config: FeishuWriterConfig,
+  documentId: string
+): Promise<string> {
+  const parent = await resolveWikiParent(config);
+  const data = await feishuApiRequest<MoveDocToWikiResponse>(
+    config,
+    `/open-apis/wiki/v2/spaces/${parent.spaceId}/nodes/move_docs_to_wiki`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        parent_wiki_token: parent.nodeToken,
+        obj_type: "docx",
+        obj_token: documentId
+      })
+    }
+  );
+
+  if (data.wiki_token) {
+    return data.wiki_token;
+  }
+
+  if (data.task_id) {
+    return waitForWikiMoveResult(config, data.task_id);
+  }
+
+  throw new Error("Wiki move did not return a wiki token or task id");
+}
+
 export async function createFeishuDoc(
   article: ParsedArticle,
   config: FeishuWriterConfig
@@ -410,9 +516,10 @@ export async function createFeishuDoc(
       );
     }
   }
+  const wikiToken = await moveDocumentToWiki(config, documentId);
 
   return {
     docId: documentId,
-    docUrl: createData.document.url ?? fallbackDocUrl(documentId)
+    docUrl: `https://my.feishu.cn/wiki/${wikiToken}`
   };
 }
