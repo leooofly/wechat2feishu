@@ -2,6 +2,18 @@
 
 Archive WeChat public articles into a Feishu wiki through a Feishu bot.
 
+## Why this project exists
+
+Teams that collect research, operations notes, or reference material from WeChat public articles often end up with links scattered across chat threads.
+`wechat2feishu` turns that manual copy-paste workflow into a repeatable archive flow:
+
+- receive an article link in Feishu
+- fetch the rendered article in a browser environment
+- write the content into a Feishu doc with images preserved
+- move the result into a target wiki node for long-term retrieval
+
+This keeps the archive step inside the tools many China-based teams already use day to day: WeChat for discovery and Feishu for internal knowledge management.
+
 Current flow:
 
 1. Send a WeChat article link to the bot in a Feishu direct message
@@ -184,6 +196,15 @@ Check:
 - `CHROME_EXECUTABLE_PATH` points to a working browser
 - The server can reach `mp.weixin.qq.com`
 - The article is still publicly accessible
+
+## Contributing
+
+Contributions are welcome.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, pull request expectations, and security notes.
+
+## License
+
+[MIT](LICENSE)
 
 ## Repository hygiene
 

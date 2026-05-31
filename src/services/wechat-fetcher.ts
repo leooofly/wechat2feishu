@@ -150,7 +150,8 @@ function extractRawElementInnerHtml(html: string, elementId: string): string | n
       depth -= 1;
 
       if (depth === 0) {
-        return html.slice(contentStart, tagMatch.index);
+        // Normalize line endings so parsed content is stable across platforms.
+        return html.slice(contentStart, tagMatch.index).replace(/\r\n?/g, "\n");
       }
 
       continue;

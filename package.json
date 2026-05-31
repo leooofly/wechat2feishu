@@ -1,8 +1,27 @@
 {
   "name": "wechat2feishu",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
+  "description": "Archive WeChat public articles into a Feishu wiki through a Feishu bot.",
+  "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leooofly/wechat2feishu.git"
+  },
+  "bugs": {
+    "url": "https://github.com/leooofly/wechat2feishu/issues"
+  },
+  "homepage": "https://github.com/leooofly/wechat2feishu#readme",
+  "keywords": [
+    "wechat",
+    "feishu",
+    "lark",
+    "archiver",
+    "bot",
+    "knowledge-base",
+    "puppeteer"
+  ],
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
